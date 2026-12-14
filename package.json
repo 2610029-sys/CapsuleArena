@@ -1,0 +1,22 @@
+{
+  "name": "capsule-arena",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Capsule Arena - Multiplayer game with Three.js, Vite, TypeScript, and Colyseus",
+  "workspaces": [
+    "client",
+    "server",
+    "shared"
+  ],
+  "scripts": {
+    "dev": "npm run dev -w client",
+    "dev:server": "npm run dev -w server",
+    "build": "npm run build -w client",
+    "build:server": "npm run build -w server",
+    "start:server": "npm run start -w server",
+    "install:all": "npm install"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.3"
+  }
+}
