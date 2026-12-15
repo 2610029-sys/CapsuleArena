@@ -62,3 +62,6 @@ This project uses npm workspaces for a monorepo structure. Each package (`client
 - `shared`: Common TypeScript types and Colyseus schemas used by both client and server
 - `client`: Vite dev server, Three.js rendering, Colyseus.js client
 - `server`: Colyseus game server, room logic, state authority
+## Project Overview
+
+AIゲーム「CapsuleArena」の開発プロジェクトです。
