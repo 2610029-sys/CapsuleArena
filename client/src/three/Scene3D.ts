@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { ArenaClient, OtherPlayer } from '../network/ArenaClient';
 
 export class Scene3D {
   private scene: THREE.Scene;
@@ -17,6 +18,8 @@ export class Scene3D {
   private targetRotation = 0;
   private playerRadius = 0.4;
   private obstacleSeed = 0x5EED;
+  private arenaClient: ArenaClient | null = null;
+  private otherPlayers: Map<string, THREE.Mesh> = new Map();
   private spawnPoints: { red: Array<{ x: number; y: number; z: number }>; blue: Array<{ x: number; y: number; z: number }> } = {
     red: [],
     blue: []
@@ -27,7 +30,7 @@ export class Scene3D {
     collidable: boolean;
   }> = [];
 
-  constructor(container: HTMLElement) {
+  constructor(container: HTMLElement, arenaClient?: ArenaClient) {
     this.scene = new THREE.Scene();
     this.scene.background = new THREE.Color(0x111111);
 
@@ -40,6 +43,8 @@ export class Scene3D {
     this.renderer.setPixelRatio(window.devicePixelRatio);
     container.appendChild(this.renderer.domElement);
 
+    this.arenaClient = arenaClient ?? null;
+
     this.addLights();
     this.addFloor();
     this.addWalls();
@@ -49,6 +54,12 @@ export class Scene3D {
     this.setupInput();
     this.animate();
     this.handleResize();
+
+    if (this.arenaClient) {
+      this.arenaClient.onStateChange((players) => {
+        this.updateOtherPlayers(players);
+      });
+    }
   }
 
   private addLights(): void {
@@ -562,6 +573,15 @@ export class Scene3D {
     this.handleMouseAim();
     this.handlePlayerRotation(deltaTime);
 
+    // サーバーに位置・向きを送信（最大20Hz）
+    if (this.arenaClient && this.arenaClient.isConnected()) {
+      this.arenaClient.sendPosition(
+        this.player.position.x,
+        this.player.position.z,
+        this.player.rotation.y
+      );
+    }
+
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -672,6 +692,38 @@ export class Scene3D {
     this.camera.position.lerp(targetPosition, lerpFactor);
   }
 
+  private updateOtherPlayers(players: Map<string, OtherPlayer>): void {
+    // 退出したプレイヤーのメッシュを削除
+    for (const [sessionId, mesh] of this.otherPlayers) {
+      if (!players.has(sessionId)) {
+        this.scene.remove(mesh);
+        mesh.geometry.dispose();
+        const material = mesh.material;
+        if (Array.isArray(material)) {
+          material.forEach(m => m.dispose());
+        } else {
+          material.dispose();
+        }
+        this.otherPlayers.delete(sessionId);
+      }
+    }
+
+    // 残存プレイヤーの位置・向きを更新、新規プレイヤーはメッシュを作成
+    for (const [sessionId, playerData] of players) {
+      let mesh = this.otherPlayers.get(sessionId);
+      if (!mesh) {
+        const geometry = new THREE.CapsuleGeometry(0.4, 1, 4, 8);
+        const material = new THREE.MeshStandardMaterial({ color: 0x0088ff });
+        mesh = new THREE.Mesh(geometry, material);
+        this.scene.add(mesh);
+        this.otherPlayers.set(sessionId, mesh);
+      }
+
+      mesh.position.set(playerData.x, 1, playerData.z);
+      mesh.rotation.y = playerData.rotationY;
+    }
+  }
+
   public dispose(): void {
     if (this.animationId) {
       cancelAnimationFrame(this.animationId);
@@ -687,6 +739,19 @@ export class Scene3D {
     if (self._onKeyUp) window.removeEventListener('keyup', self._onKeyUp);
     if (self._onBlur) window.removeEventListener('blur', self._onBlur);
     if (self._onMouseMove) window.removeEventListener('mousemove', self._onMouseMove);
+
+    // 他プレイヤーメッシュをクリーンアップ
+    for (const [, mesh] of this.otherPlayers) {
+      this.scene.remove(mesh);
+      mesh.geometry.dispose();
+      const material = mesh.material;
+      if (Array.isArray(material)) {
+        material.forEach(m => m.dispose());
+      } else {
+        material.dispose();
+      }
+    }
+    this.otherPlayers.clear();
 
     window.removeEventListener('resize', () => {});
     this.renderer.dispose();
