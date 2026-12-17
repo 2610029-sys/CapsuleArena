@@ -8,6 +8,7 @@ export class Scene3D {
   private animationId?: number;
   private keys: { w: boolean; a: boolean; s: boolean; d: boolean } = { w: false, a: false, s: false, d: false };
   private moveSpeed = 5;
+  private rotationSpeed = 5;
   private lastTime = 0;
   private cameraOffset = new THREE.Vector3(0, 10, 8);
   private mousePosition = new THREE.Vector2();
@@ -586,7 +587,12 @@ export class Scene3D {
     while (angleDiff > Math.PI) angleDiff -= Math.PI * 2;
     while (angleDiff < -Math.PI) angleDiff += Math.PI * 2;
 
-    this.player.rotation.y += angleDiff * 0.1;
+    const rotationStep = this.rotationSpeed * deltaTime;
+    if (Math.abs(angleDiff) > rotationStep) {
+      this.player.rotation.y += Math.sign(angleDiff) * rotationStep;
+    } else {
+      this.player.rotation.y += angleDiff;
+    }
   }
 
   private handleMovement(deltaTime: number): void {
@@ -605,16 +611,50 @@ export class Scene3D {
     const move = direction.clone().multiplyScalar(this.moveSpeed * deltaTime);
 
     const currentPos = this.player.position;
+    const originalX = currentPos.x;
+    const originalZ = currentPos.z;
 
-    const candidateX = new THREE.Vector3(currentPos.x + move.x, currentPos.y, currentPos.z);
-    if (!this.checkCollision(candidateX)) {
-      this.player.position.x = candidateX.x;
+    // 優先順位1: X・Z両方を移動する候補（元の入力方向）
+    const candidateOriginal = new THREE.Vector3(
+      originalX + move.x, currentPos.y, originalZ + move.z
+    );
+    if (!this.checkCollision(candidateOriginal)) {
+      this.player.position.x = candidateOriginal.x;
+      this.player.position.z = candidateOriginal.z;
+      return;
     }
 
-    const candidateZ = new THREE.Vector3(currentPos.x, currentPos.y, currentPos.z + move.z);
-    if (!this.checkCollision(candidateZ)) {
-      this.player.position.z = candidateZ.z;
+    // 優先順位2: X軸のみの移動候補（元の座標から判定）
+    const candidateX = new THREE.Vector3(
+      originalX + move.x, currentPos.y, originalZ
+    );
+    const xSafe = !this.checkCollision(candidateX);
+
+    // 優先順位3: Z軸のみの移動候補（元の座標から判定）
+    const candidateZ = new THREE.Vector3(
+      originalX, currentPos.y, originalZ + move.z
+    );
+    const zSafe = !this.checkCollision(candidateZ);
+
+    const newX = xSafe ? candidateX.x : originalX;
+    const newZ = zSafe ? candidateZ.z : originalZ;
+
+    // 両軸が移動する場合、合成後の最終位置を必ず衝突判定する
+    if (xSafe && zSafe) {
+      const candidateFinal = new THREE.Vector3(newX, currentPos.y, newZ);
+      if (!this.checkCollision(candidateFinal)) {
+        this.player.position.x = newX;
+        this.player.position.z = newZ;
+      } else {
+        // 合成後が衝突する場合、X軸のみを適用（Z軸は適用しない）
+        this.player.position.x = newX;
+      }
+    } else if (xSafe) {
+      this.player.position.x = newX;
+    } else if (zSafe) {
+      this.player.position.z = newZ;
     }
+    // 両方unsafeの場合は移動しない
   }
 
   private checkCollision(position: THREE.Vector3): boolean {
@@ -628,7 +668,8 @@ export class Scene3D {
 
   private handleCameraFollow(deltaTime: number): void {
     const targetPosition = this.player.position.clone().add(this.cameraOffset);
-    this.camera.position.lerp(targetPosition, 0.1);
+    const lerpFactor = 1 - Math.pow(1 - 0.1, deltaTime * 60);
+    this.camera.position.lerp(targetPosition, lerpFactor);
   }
 
   public dispose(): void {
