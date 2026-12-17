@@ -1,6 +1,8 @@
+import './polyfills';
 import { Server } from '@colyseus/core';
 import { WebSocketTransport } from '@colyseus/ws-transport';
 import { TestRoom } from './rooms/TestRoom';
+import { ArenaRoom } from './rooms/ArenaRoom';
 
 async function main() {
   const port = Number(process.env.PORT) || 2567;
@@ -10,6 +12,7 @@ async function main() {
   });
 
   gameServer.define('test_room', TestRoom as any);
+  gameServer.define('arena_room', ArenaRoom);
 
   await gameServer.listen(port);
 

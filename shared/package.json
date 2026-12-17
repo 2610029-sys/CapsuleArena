@@ -7,6 +7,9 @@
   "scripts": {
     "build": "tsc"
   },
+  "dependencies": {
+    "@colyseus/schema": "^3.0.0"
+  },
   "devDependencies": {
     "typescript": "^5.6.3"
   }
